@@ -1,0 +1,33 @@
+services:
+  oms-postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: oms_read_replica
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${OMS_POSTGRES_PASSWORD:?Set OMS_POSTGRES_PASSWORD in .env}
+      OMS_READONLY_PASSWORD: ${OMS_READONLY_PASSWORD:?Set OMS_READONLY_PASSWORD in .env}
+    ports:
+      - "5433:5432"
+    volumes:
+      - oms_postgres_data:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d:ro
+
+  oms-api:
+    build: .
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8010
+    environment:
+      READ_REPLICA_DATABASE_URL: postgresql+psycopg://oms_readonly:${OMS_READONLY_PASSWORD:?Set OMS_READONLY_PASSWORD in .env}@oms-postgres:5432/oms_read_replica
+      LLM_PROVIDER: ${LLM_PROVIDER:-heuristic}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-5000}
+      QUERY_ROW_LIMIT: ${QUERY_ROW_LIMIT:-500}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Calcutta}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+    depends_on:
+      - oms-postgres
+    ports:
+      - "8010:8010"
+
+volumes:
+  oms_postgres_data:
